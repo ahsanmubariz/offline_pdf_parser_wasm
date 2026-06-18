@@ -1,0 +1,1565 @@
+---
+import '../styles/global.css';
+---
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="generator" content={Astro.generator} />
+  <meta name="description" content="Fast, 100% local, layout-aware PDF parser running in your browser via WebAssembly, powered by LlamaIndex LiteParse." />
+  
+  <!-- PDF.js library for client-side rendering & local OCR fallback -->
+  <script src="/pdf.min.js" is:inline></script>
+  
+  <!-- Google Fonts: Inter and Outfit -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  
+  <title>LiteParse Web - Local PDF Parser WASM</title>
+  
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+    }
+    h1, h2, h3, .font-outfit {
+      font-family: 'Outfit', sans-serif;
+    }
+    code, pre, .font-mono {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    
+    /* Custom Scrollbar for premium dark feel */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.6);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(99, 102, 241, 0.2);
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(99, 102, 241, 0.4);
+    }
+    
+    /* Glowing radial effects */
+    .glow-bg {
+      position: absolute;
+      width: 600px;
+      height: 600px;
+      background: radial-gradient(circle, rgba(99, 102, 241, 0.15) 0%, rgba(168, 85, 247, 0.05) 50%, rgba(0,0,0,0) 100%);
+      border-radius: 50%;
+      z-index: -10;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col relative overflow-x-hidden">
+  
+  <!-- Glowing backgrounds -->
+  <div class="glow-bg top-[-200px] left-[-200px]"></div>
+  <div class="glow-bg bottom-[-200px] right-[-200px]"></div>
+
+  <!-- Header -->
+  <header class="border-b border-slate-900 bg-slate-950/70 backdrop-blur-md sticky top-0 z-50">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+      <div class="flex items-center space-x-3">
+        <!-- Logo Icon -->
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-600 via-fuchsia-600 to-pink-500 flex items-center justify-center shadow-lg shadow-indigo-500/20">
+          <svg class="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-xl font-bold tracking-tight bg-gradient-to-r from-indigo-200 via-fuchsia-200 to-white bg-clip-text text-transparent">
+            LiteParse <span class="text-indigo-400 font-normal">WASM</span>
+          </h1>
+          <p class="text-[10px] text-slate-400 tracking-wide uppercase">Local Document Parser</p>
+        </div>
+      </div>
+      
+      <!-- Badges -->
+      <div class="flex items-center space-x-3">
+        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+          <span class="w-1.5 h-1.5 mr-1.5 bg-emerald-500 rounded-full animate-pulse"></span>
+          100% Client-Side
+        </span>
+        <a href="https://developers.llamaindex.ai/liteparse/" target="_blank" class="text-xs text-slate-400 hover:text-indigo-400 transition-colors flex items-center gap-1">
+          LiteParse Docs
+          <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" /></svg>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content Area -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col lg:flex-row gap-8">
+    
+    <!-- Left Sidebar: Controls & File Upload -->
+    <section class="w-full lg:w-96 flex flex-col space-y-6 shrink-0">
+      
+      <!-- Welcome / Local Banner -->
+      <div class="bg-slate-900/40 border border-slate-800/80 rounded-2xl p-5 backdrop-blur-sm relative overflow-hidden">
+        <div class="absolute -right-6 -bottom-6 opacity-[0.03] text-indigo-500">
+          <svg class="w-32 h-32" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/></svg>
+        </div>
+        <h2 class="text-base font-semibold text-slate-200 mb-1 flex items-center gap-2">
+          <svg class="w-4 h-4 text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" /></svg>
+          Privacy Guaranteed
+        </h2>
+        <p class="text-xs text-slate-400 leading-relaxed">
+          LiteParse WASM operates completely within your browser using WebAssembly. No files, text, or layout data are ever sent to the cloud.
+        </p>
+      </div>
+
+      <!-- Upload Zone Card -->
+      <div class="bg-slate-900/50 border border-slate-800 rounded-2xl p-6 backdrop-blur-sm shadow-xl flex flex-col">
+        <h3 class="text-sm font-semibold uppercase tracking-wider text-slate-400 mb-4">Upload Document</h3>
+        
+        <!-- Drag & Drop container -->
+        <label id="dropzone" class="border-2 border-dashed border-slate-800 hover:border-indigo-500/80 bg-slate-950/40 hover:bg-indigo-950/10 rounded-xl p-8 flex flex-col items-center justify-center cursor-pointer transition-all duration-300 group relative overflow-hidden">
+          <input type="file" id="file-input" accept="application/pdf" class="hidden" />
+          
+          <div class="text-center space-y-3 relative z-10">
+            <!-- Icon -->
+            <div class="mx-auto w-12 h-12 rounded-full bg-slate-900/80 border border-slate-800 flex items-center justify-center group-hover:scale-110 group-hover:border-indigo-500/40 group-hover:bg-indigo-950/20 transition-all duration-300">
+              <svg class="w-6 h-6 text-slate-400 group-hover:text-indigo-400 transition-colors" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+              </svg>
+            </div>
+            <div>
+              <p class="text-sm font-medium text-slate-300 group-hover:text-indigo-300 transition-colors">Drag & drop your PDF here</p>
+              <p class="text-xs text-slate-500 mt-1">or click to browse local files</p>
+            </div>
+          </div>
+        </label>
+        
+        <!-- Selected File Status Info -->
+        <div id="file-info-container" class="mt-4 p-3 bg-slate-950/60 border border-slate-800/80 rounded-xl hidden flex-col space-y-2">
+          <div class="flex items-start justify-between">
+            <div class="flex items-center space-x-2.5 overflow-hidden">
+              <svg class="w-6 h-6 text-red-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" /></svg>
+              <div class="overflow-hidden">
+                <p id="file-name" class="text-xs font-medium text-slate-200 truncate"></p>
+                <p id="file-size" class="text-[10px] text-slate-400"></p>
+              </div>
+            </div>
+            <button id="btn-clear-file" class="text-slate-500 hover:text-slate-300 transition-colors p-1" title="Remove file">
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
+            </button>
+          </div>
+        </div>
+        
+        <!-- Parser Configuration Form -->
+        <div class="mt-6 border-t border-slate-800/80 pt-5 space-y-4">
+          <h4 class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Parsing Settings</h4>
+          
+          <!-- Target Pages input -->
+          <div>
+            <label for="input-target-pages" class="block text-xs font-medium text-slate-400 mb-1.5 flex items-center justify-between">
+              <span>Target Pages</span>
+              <span class="text-[10px] text-slate-500">e.g., 1-3, 5 or empty for all</span>
+            </label>
+            <input 
+              type="text" 
+              id="input-target-pages" 
+              placeholder="e.g. 1-2, 4" 
+              class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 placeholder-slate-600 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500/20 transition-all"
+            />
+          </div>
+
+          <!-- Password input -->
+          <div>
+            <label for="input-pdf-password" class="block text-xs font-medium text-slate-400 mb-1.5 flex items-center justify-between">
+              <span>PDF Password</span>
+              <span class="text-[10px] text-slate-500">If document is protected</span>
+            </label>
+            <input 
+              type="password" 
+              id="input-pdf-password" 
+              placeholder="Password (optional)" 
+              class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 placeholder-slate-600 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500/20 transition-all"
+            />
+          </div>
+
+          <!-- DPI setting -->
+          <div>
+            <label for="input-pdf-dpi" class="block text-xs font-medium text-slate-400 mb-1.5">
+              Resolution (DPI)
+            </label>
+            <select 
+              id="input-pdf-dpi" 
+              class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500/20 transition-all"
+            >
+              <option value="72">72 DPI (Fastest, low resolution)</option>
+              <option value="150" selected>150 DPI (Balanced)</option>
+              <option value="300">300 DPI (High precision)</option>
+            </select>
+          </div>
+
+          <!-- OCR Toggle -->
+          <div class="space-y-2 border-t border-slate-800/80 pt-4">
+            <div class="flex items-center justify-between">
+              <label for="chk-ocr-enabled" class="text-xs font-medium text-slate-400 cursor-pointer">
+                Enable OCR (for scanned pages)
+              </label>
+              <div class="relative inline-flex items-center">
+                <input 
+                  type="checkbox" 
+                  id="chk-ocr-enabled" 
+                  class="sr-only peer"
+                />
+                <label for="chk-ocr-enabled" class="relative w-9 h-5 bg-slate-800 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-slate-400 peer-checked:after:bg-indigo-400 after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-indigo-950/50 border border-slate-700 peer-checked:border-indigo-500 cursor-pointer"></label>
+              </div>
+            </div>
+          </div>
+
+          <!-- OCR Language -->
+          <div id="ocr-lang-container" class="hidden">
+            <label for="input-ocr-lang" class="block text-xs font-medium text-slate-400 mb-1.5 flex items-center justify-between">
+              <span>OCR Language</span>
+              <span class="text-[10px] text-slate-500">Tesseract local data</span>
+            </label>
+            <select 
+              id="input-ocr-lang" 
+              class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500/20 transition-all cursor-pointer"
+            >
+              <option value="eng" selected>English (eng)</option>
+              <option value="ind">Indonesian (ind)</option>
+              <option value="spa">Spanish (spa)</option>
+              <option value="fra">French (fra)</option>
+              <option value="deu">German (deu)</option>
+              <option value="chi_sim">Chinese Simplified (chi_sim)</option>
+              <option value="chi_tra">Chinese Traditional (chi_tra)</option>
+              <option value="jpn">Japanese (jpn)</option>
+              <option value="kor">Korean (kor)</option>
+              <option value="ara">Arabic (ara)</option>
+            </select>
+          </div>
+        </div>
+
+        <button 
+          id="btn-parse-document" 
+          disabled
+          class="mt-6 w-full py-2.5 px-4 bg-slate-800 text-slate-400 font-semibold rounded-xl text-xs flex items-center justify-center gap-2 cursor-not-allowed transition-all duration-300"
+        >
+          <span>Select a file to parse</span>
+        </button>
+      </div>
+
+      <!-- Engine Status & Steps Panel -->
+      <div class="bg-slate-900/50 border border-slate-800 rounded-2xl p-6 backdrop-blur-sm shadow-xl flex flex-col space-y-4">
+        <h3 class="text-sm font-semibold uppercase tracking-wider text-slate-400">Engine Status</h3>
+        
+        <div class="space-y-3.5">
+          <!-- Step 1: WASM Engine -->
+          <div class="flex items-start space-x-3 text-xs">
+            <div id="step-wasm-status" class="w-5 h-5 rounded-full border border-slate-700 bg-slate-800 flex items-center justify-center shrink-0 mt-0.5">
+              <!-- Loading spinner / Dot / Checkmark will be rendered dynamically -->
+              <span class="w-1.5 h-1.5 bg-slate-500 rounded-full"></span>
+            </div>
+            <div>
+              <p class="font-medium text-slate-300">WebAssembly Engine</p>
+              <p id="step-wasm-desc" class="text-[10px] text-slate-500 mt-0.5">Detecting library status...</p>
+            </div>
+          </div>
+
+          <!-- Step 2: Document Processing -->
+          <div class="flex items-start space-x-3 text-xs">
+            <div id="step-doc-status" class="w-5 h-5 rounded-full border border-slate-700 bg-slate-800 flex items-center justify-center shrink-0 mt-0.5">
+              <span class="w-1.5 h-1.5 bg-slate-500 rounded-full"></span>
+            </div>
+            <div>
+              <p class="font-medium text-slate-300">File Preparation</p>
+              <p id="step-doc-desc" class="text-[10px] text-slate-500 mt-0.5">Waiting for file upload...</p>
+            </div>
+          </div>
+
+          <!-- Step 3: Text & Layout Extraction -->
+          <div class="flex items-start space-x-3 text-xs">
+            <div id="step-parse-status" class="w-5 h-5 rounded-full border border-slate-700 bg-slate-800 flex items-center justify-center shrink-0 mt-0.5">
+              <span class="w-1.5 h-1.5 bg-slate-500 rounded-full"></span>
+            </div>
+            <div>
+              <p class="font-medium text-slate-300">Layout Extraction</p>
+              <p id="step-parse-desc" class="text-[10px] text-slate-500 mt-0.5">Waiting to parse...</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Panel: Results & Visualization -->
+    <section class="flex-1 flex flex-col min-w-0">
+      
+      <!-- Placeholder View (displayed before parsing) -->
+      <div id="results-placeholder" class="flex-1 min-h-[500px] bg-slate-900/30 border border-slate-800 border-dashed rounded-2xl p-10 flex flex-col items-center justify-center text-center backdrop-blur-sm">
+        <div class="w-20 h-20 rounded-2xl bg-slate-900/60 border border-slate-800 flex items-center justify-center text-indigo-400/80 mb-6 shadow-inner relative overflow-hidden group">
+          <div class="absolute inset-0 bg-gradient-to-tr from-indigo-500/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity"></div>
+          <svg class="w-10 h-10 animate-pulse" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
+          </svg>
+        </div>
+        <h3 class="text-lg font-semibold text-slate-200">No Parsed Document</h3>
+        <p class="text-sm text-slate-400 mt-2 max-w-sm mx-auto">
+          Upload a PDF on the left and click "Parse Document" to view extracted text, spatial layout grids, and structured JSON results.
+        </p>
+      </div>
+
+      <!-- Main Results Display (hidden initially) -->
+      <div id="results-panel" class="hidden flex-1 flex-col bg-slate-900/40 border border-slate-800 rounded-2xl backdrop-blur-sm overflow-hidden shadow-2xl transition-all duration-500">
+        
+        <!-- Tab Headers -->
+        <div class="flex items-center justify-between border-b border-slate-800 bg-slate-950/40 px-6 py-2.5 shrink-0 flex-wrap gap-4">
+          <div class="flex items-center space-x-1" role="tablist">
+            <button 
+              id="tab-text-btn" 
+              class="px-4 py-2 text-xs font-semibold rounded-lg text-indigo-400 bg-indigo-500/10 border border-indigo-500/20 transition-all cursor-pointer"
+              role="tab" 
+              aria-selected="true"
+            >
+              Document Text
+            </button>
+            <button 
+              id="tab-layout-btn" 
+              class="px-4 py-2 text-xs font-semibold rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-800/50 transition-all cursor-pointer"
+              role="tab" 
+              aria-selected="false"
+            >
+              Spatial Layout
+            </button>
+            <button 
+              id="tab-json-btn" 
+              class="px-4 py-2 text-xs font-semibold rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-800/50 transition-all cursor-pointer"
+              role="tab" 
+              aria-selected="false"
+            >
+              Structured JSON
+            </button>
+            <button 
+              id="tab-analytics-btn" 
+              class="px-4 py-2 text-xs font-semibold rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-800/50 transition-all cursor-pointer"
+              role="tab" 
+              aria-selected="false"
+            >
+              Analytics
+            </button>
+            <button 
+              id="tab-docx-btn" 
+              class="px-4 py-2 text-xs font-semibold rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-800/50 transition-all cursor-pointer"
+              role="tab" 
+              aria-selected="false"
+            >
+              <span class="flex items-center gap-1.5">
+                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
+                DOCX Preview
+              </span>
+            </button>
+          </div>
+
+          <!-- Quick Action Buttons -->
+          <div class="flex items-center space-x-2">
+            <button id="btn-copy-tab" class="flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-slate-100 rounded-lg text-xs font-medium transition-colors cursor-pointer">
+              <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" /></svg>
+              Copy
+            </button>
+            <button id="btn-download-tab" class="flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-slate-100 rounded-lg text-xs font-medium transition-colors cursor-pointer">
+              <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
+              Download
+            </button>
+            <button id="btn-download-docx" class="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-medium transition-colors shadow-lg shadow-indigo-500/15 cursor-pointer">
+              <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
+              Export DOCX
+            </button>
+          </div>
+        </div>
+
+        <!-- Tab Body: Text Output View -->
+        <div id="tab-content-text" class="flex-1 flex flex-col min-h-0">
+          <!-- Filter bar -->
+          <div class="border-b border-slate-800 bg-slate-900/20 px-6 py-3 shrink-0 flex items-center justify-between gap-4">
+            <div class="relative flex-1 max-w-sm">
+              <span class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-500">
+                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+              </span>
+              <input 
+                type="text" 
+                id="search-text-input" 
+                placeholder="Find in parsed text..." 
+                class="w-full bg-slate-950/80 border border-slate-800 rounded-lg pl-9 pr-4 py-1.5 text-xs text-slate-300 placeholder-slate-600 focus:outline-none focus:border-indigo-500 transition-all"
+              />
+            </div>
+            <div id="search-result-count" class="text-xs text-slate-500 hidden font-medium">
+              0 matches found
+            </div>
+          </div>
+          
+          <!-- Text panel -->
+          <div class="flex-1 p-6 overflow-y-auto max-h-[600px] min-h-[400px] bg-slate-950/20">
+            <div id="parsed-text-output" class="text-sm text-slate-300 leading-relaxed whitespace-pre-wrap font-sans select-text select-all-target">
+              <!-- Content rendered dynamically -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab Body: Spatial Layout View -->
+        <div id="tab-content-layout" class="hidden flex-1 flex-col min-h-0">
+          <div class="border-b border-slate-800 bg-slate-900/20 px-6 py-3 shrink-0 flex items-center justify-between">
+            <div class="flex items-center space-x-3">
+              <span class="text-xs font-medium text-slate-400">Select Page:</span>
+              <select id="layout-page-selector" class="bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1 text-xs text-slate-300 focus:outline-none focus:border-indigo-500">
+                <!-- Pages populated dynamically -->
+              </select>
+            </div>
+            <div class="text-[10px] text-slate-500 flex items-center gap-1">
+              <span class="w-2 h-2 bg-indigo-500/30 border border-indigo-500 rounded-sm"></span>
+              Hover boxes to reveal exact spatial elements and text.
+            </div>
+          </div>
+          
+          <div class="flex-1 p-6 flex items-center justify-center overflow-auto max-h-[600px] min-h-[400px] bg-slate-950/40 relative">
+            <!-- Visual Page box containing positioned bounding boxes -->
+            <div id="layout-visual-page-container" class="relative bg-slate-900 border border-slate-800 shadow-2xl transition-all duration-300 rounded-lg">
+              <!-- Grid elements positioned absolutely via Javascript -->
+              <div id="layout-visual-elements" class="absolute inset-0"></div>
+            </div>
+            
+            <!-- Hover details overlay -->
+            <div id="layout-hover-details" class="absolute bottom-4 left-4 right-4 bg-slate-950/95 border border-slate-800 rounded-xl p-3 text-xs text-slate-300 shadow-2xl opacity-0 translate-y-2 pointer-events-none transition-all duration-300 flex flex-col space-y-1">
+              <div class="flex justify-between items-center text-[10px] text-slate-500">
+                <span class="font-semibold text-indigo-400">ELEMENT COORDINATES</span>
+                <span id="hover-element-coords">x: 0.00, y: 0.00 | w: 0.00, h: 0.00</span>
+              </div>
+              <p id="hover-element-text" class="text-slate-200 italic line-clamp-2 leading-relaxed font-mono bg-slate-900/80 p-2 rounded border border-slate-800"></p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab Body: Structured JSON View -->
+        <div id="tab-content-json" class="hidden flex-1 flex-col min-h-0">
+          <div class="flex-1 p-6 overflow-y-auto max-h-[600px] min-h-[400px] bg-slate-950/30">
+            <pre class="text-xs text-indigo-300 leading-normal select-text select-all-target"><code id="parsed-json-output"></code></pre>
+          </div>
+        </div>
+
+        <!-- Tab Body: Analytics View -->
+        <div id="tab-content-analytics" class="hidden flex-1 flex-col min-h-0">
+          <div class="p-8 overflow-y-auto max-h-[600px] min-h-[400px] bg-slate-950/20 space-y-6">
+            <h3 class="text-base font-semibold text-slate-200 mb-2">Extraction Insights</h3>
+            
+            <!-- Stats Grid -->
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+              <div class="bg-slate-900/50 border border-slate-800/80 rounded-xl p-4 flex flex-col">
+                <span class="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">File Size</span>
+                <span id="stat-file-size" class="text-xl font-bold text-slate-200 mt-1 font-outfit">-</span>
+              </div>
+              <div class="bg-slate-900/50 border border-slate-800/80 rounded-xl p-4 flex flex-col">
+                <span class="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Total Pages</span>
+                <span id="stat-page-count" class="text-xl font-bold text-slate-200 mt-1 font-outfit">-</span>
+              </div>
+              <div class="bg-slate-900/50 border border-slate-800/80 rounded-xl p-4 flex flex-col">
+                <span class="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Word Count</span>
+                <span id="stat-word-count" class="text-xl font-bold text-slate-200 mt-1 font-outfit">-</span>
+              </div>
+              <div class="bg-slate-900/50 border border-slate-800/80 rounded-xl p-4 flex flex-col">
+                <span class="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Parse Duration</span>
+                <span id="stat-duration" class="text-xl font-bold text-emerald-400 mt-1 font-outfit">-</span>
+              </div>
+            </div>
+
+            <!-- Detail Breakdown -->
+            <div class="border-t border-slate-800/80 pt-6">
+              <h4 class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-4">Page Details Breakdown</h4>
+              <div class="overflow-x-auto">
+                <table class="w-full text-left text-xs border-collapse">
+                  <thead>
+                    <tr class="border-b border-slate-850 text-slate-400 font-medium">
+                      <th class="py-2.5 px-3">Page #</th>
+                      <th class="py-2.5 px-3">Text Items count</th>
+                      <th class="py-2.5 px-3">Approx. Words</th>
+                      <th class="py-2.5 px-3">Extracted Characters</th>
+                    </tr>
+                  </thead>
+                  <tbody id="stat-table-body" class="divide-y divide-slate-900 text-slate-300">
+                    <!-- Rows populated dynamically -->
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            
+          </div>
+        </div>
+
+        <!-- Tab Body: DOCX Preview View -->
+        <div id="tab-content-docx" class="hidden flex-1 flex-col min-h-0">
+          <div class="border-b border-slate-800 bg-slate-900/20 px-6 py-3 shrink-0 flex items-center justify-between">
+            <div class="flex items-center space-x-3">
+              <span class="text-xs font-medium text-slate-400">Page:</span>
+              <select id="docx-page-selector" class="bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 transition-all cursor-pointer">
+              </select>
+            </div>
+            <button id="btn-docx-download-from-preview" class="flex items-center gap-1.5 px-4 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-medium transition-colors shadow-lg shadow-indigo-500/15 cursor-pointer">
+              <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
+              Download .docx
+            </button>
+          </div>
+          <div class="flex-1 p-6 overflow-y-auto max-h-[650px] min-h-[400px] bg-slate-950/30 flex justify-center">
+            <div id="docx-preview-container" class="relative bg-white shadow-2xl shadow-black/40 rounded-sm" style="width:595px; min-height:842px;">
+              <div id="docx-preview-elements" class="absolute inset-0 overflow-hidden"></div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Footer -->
+  <footer class="border-t border-slate-900 bg-slate-950 py-6 mt-auto">
+    <div class="max-w-7xl mx-auto px-4 text-center sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 gap-4">
+      <p>Powered by LlamaIndex LiteParse WASM & Astro.js</p>
+      <p class="flex items-center gap-1.5">
+        <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+        Fully sandboxed client-side processing
+      </p>
+    </div>
+  </footer>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-6 right-6 z-50 bg-indigo-600 border border-indigo-500 text-white text-xs px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2 transform translate-y-20 opacity-0 transition-all duration-300 pointer-events-none">
+    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+    <span id="toast-message">Copied to clipboard!</span>
+  </div>
+
+  <!-- Client-side script -->
+  <script>
+    import init, { LiteParse } from '@llamaindex/liteparse-wasm';
+    import { createWorker } from 'tesseract.js';
+    import { Document, Packer, Paragraph, TextRun, FrameAnchorType, PageOrientation } from 'docx';
+
+    // State Variables
+    let isWasmLoaded = false;
+    let selectedFile = null;
+    let parsedResult = null;
+    let activeTab = 'text'; // 'text', 'layout', 'json', 'analytics'
+    let parseTimeMs = 0;
+    let tesseractWorker = null;
+
+    // DOM Elements
+    const dropzone = document.getElementById('dropzone');
+    const fileInput = document.getElementById('file-input');
+    const fileInfoContainer = document.getElementById('file-info-container');
+    const fileNameText = document.getElementById('file-name');
+    const fileSizeText = document.getElementById('file-size');
+    const btnClearFile = document.getElementById('btn-clear-file');
+    const btnParseDocument = document.getElementById('btn-parse-document');
+
+    const inputTargetPages = document.getElementById('input-target-pages');
+    const inputPdfPassword = document.getElementById('input-pdf-password');
+    const inputPdfDpi = document.getElementById('input-pdf-dpi');
+    const chkOcrEnabled = document.getElementById('chk-ocr-enabled');
+    const ocrLangContainer = document.getElementById('ocr-lang-container');
+    const inputOcrLang = document.getElementById('input-ocr-lang');
+
+    // Steps Indicators
+    const stepWasmStatus = document.getElementById('step-wasm-status');
+    const stepWasmDesc = document.getElementById('step-wasm-desc');
+    const stepDocStatus = document.getElementById('step-doc-status');
+    const stepDocDesc = document.getElementById('step-doc-desc');
+    const stepParseStatus = document.getElementById('step-parse-status');
+    const stepParseDesc = document.getElementById('step-parse-desc');
+
+    // Results panel elements
+    const resultsPlaceholder = document.getElementById('results-placeholder');
+    const resultsPanel = document.getElementById('results-panel');
+
+    // Tabs
+    const tabTextBtn = document.getElementById('tab-text-btn');
+    const tabLayoutBtn = document.getElementById('tab-layout-btn');
+    const tabJsonBtn = document.getElementById('tab-json-btn');
+    const tabAnalyticsBtn = document.getElementById('tab-analytics-btn');
+    const tabButtons = [tabTextBtn, tabLayoutBtn, tabJsonBtn, tabAnalyticsBtn, document.getElementById('tab-docx-btn')];
+
+    const tabContentText = document.getElementById('tab-content-text');
+    const tabContentLayout = document.getElementById('tab-content-layout');
+    const tabContentJson = document.getElementById('tab-content-json');
+    const tabContentAnalytics = document.getElementById('tab-content-analytics');
+    const tabContentDocx = document.getElementById('tab-content-docx');
+    const tabContents = [tabContentText, tabContentLayout, tabContentJson, tabContentAnalytics, tabContentDocx];
+
+    // Outputs
+    const parsedTextOutput = document.getElementById('parsed-text-output');
+    const parsedJsonOutput = document.getElementById('parsed-json-output');
+    const searchText = document.getElementById('search-text-input');
+    const searchResultCount = document.getElementById('search-result-count');
+
+    // Spatial Layout elements
+    const layoutPageSelector = document.getElementById('layout-page-selector');
+    const layoutVisualPageContainer = document.getElementById('layout-visual-page-container');
+    const layoutVisualElements = document.getElementById('layout-visual-elements');
+    const layoutHoverDetails = document.getElementById('layout-hover-details');
+    const hoverElementCoords = document.getElementById('hover-element-coords');
+    const hoverElementText = document.getElementById('hover-element-text');
+
+    // Analytics elements
+    const statFileSize = document.getElementById('stat-file-size');
+    const statPageCount = document.getElementById('stat-page-count');
+    const statWordCount = document.getElementById('stat-word-count');
+    const statDuration = document.getElementById('stat-duration');
+    const statTableBody = document.getElementById('stat-table-body');
+
+    // Actions
+    const btnCopyTab = document.getElementById('btn-copy-tab');
+    const btnDownloadTab = document.getElementById('btn-download-tab');
+    const btnDownloadDocx = document.getElementById('btn-download-docx');
+    const toast = document.getElementById('toast');
+    const toastMessage = document.getElementById('toast-message');
+
+    // Helper functions for UI states
+    function showToast(message) {
+      toastMessage.textContent = message;
+      toast.classList.remove('opacity-0', 'translate-y-20');
+      toast.classList.add('opacity-100', 'translate-y-0');
+      setTimeout(() => {
+        toast.classList.remove('opacity-100', 'translate-y-0');
+        toast.classList.add('opacity-0', 'translate-y-20');
+      }, 2500);
+    }
+
+    function setStepState(element, descElement, state, descText) {
+      if (state === 'pending') {
+        element.innerHTML = '<span class="w-1.5 h-1.5 bg-slate-500 rounded-full"></span>';
+        element.className = 'w-5 h-5 rounded-full border border-slate-700 bg-slate-800 flex items-center justify-center shrink-0 mt-0.5';
+      } else if (state === 'loading') {
+        element.innerHTML = '<svg class="animate-spin w-3 h-3 text-indigo-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>';
+        element.className = 'w-5 h-5 rounded-full border border-indigo-500/30 bg-slate-800 flex items-center justify-center shrink-0 mt-0.5';
+      } else if (state === 'success') {
+        element.innerHTML = '<svg class="w-3 h-3 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3.5"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" /></svg>';
+        element.className = 'w-5 h-5 rounded-full border border-emerald-500/30 bg-emerald-950/20 flex items-center justify-center shrink-0 mt-0.5';
+      } else if (state === 'error') {
+        element.innerHTML = '<svg class="w-3 h-3 text-rose-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>';
+        element.className = 'w-5 h-5 rounded-full border border-rose-500/30 bg-rose-950/20 flex items-center justify-center shrink-0 mt-0.5';
+      }
+      if (descText) {
+        descElement.textContent = descText;
+      }
+    }
+
+    // Initialize WebAssembly Engine
+    async function loadParserWasm() {
+      setStepState(stepWasmStatus, stepWasmDesc, 'loading', 'Loading WASM binary (4.7MB)...');
+      try {
+        // Fetch from copied public path
+        await init('/liteparse_wasm_bg.wasm');
+        isWasmLoaded = true;
+        setStepState(stepWasmStatus, stepWasmDesc, 'success', 'WASM ready (PDFium integrated)');
+        enableParseButtonIfReady();
+      } catch (err) {
+        console.error('WASM loading failed:', err);
+        setStepState(stepWasmStatus, stepWasmDesc, 'error', 'Error loading WASM library.');
+      }
+    }
+
+    function formatBytes(bytes) {
+      if (bytes === 0) return '0 Bytes';
+      const k = 1024;
+      const sizes = ['Bytes', 'KB', 'MB'];
+      const i = Math.floor(Math.log(bytes) / Math.log(k));
+      return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+    }
+
+    // Handle File Selection
+    function handleFile(file) {
+      if (!file || file.type !== 'application/pdf') {
+        showToast('Invalid file format. Please upload a PDF.');
+        return;
+      }
+      selectedFile = file;
+      fileNameText.textContent = file.name;
+      fileSizeText.textContent = formatBytes(file.size);
+      fileInfoContainer.classList.remove('hidden');
+      fileInfoContainer.classList.add('flex');
+      
+      setStepState(stepDocStatus, stepDocDesc, 'success', `File: ${file.name}`);
+      setStepState(stepParseStatus, stepParseDesc, 'pending', 'Ready to parse');
+      
+      enableParseButtonIfReady();
+    }
+
+    function enableParseButtonIfReady() {
+      if (isWasmLoaded && selectedFile) {
+        btnParseDocument.removeAttribute('disabled');
+        btnParseDocument.className = 'mt-6 w-full py-2.5 px-4 bg-gradient-to-r from-indigo-600 to-fuchsia-600 hover:from-indigo-500 hover:to-fuchsia-500 text-white font-semibold rounded-xl text-xs flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-indigo-500/20 transition-all duration-300';
+        btnParseDocument.querySelector('span').textContent = 'Parse Document';
+      } else {
+        btnParseDocument.setAttribute('disabled', 'true');
+        btnParseDocument.className = 'mt-6 w-full py-2.5 px-4 bg-slate-800 text-slate-400 font-semibold rounded-xl text-xs flex items-center justify-center gap-2 cursor-not-allowed transition-all duration-300';
+        if (!selectedFile) {
+          btnParseDocument.querySelector('span').textContent = 'Select a file to parse';
+        } else {
+          btnParseDocument.querySelector('span').textContent = 'Loading Engine...';
+        }
+      }
+    }
+
+    // Reset UI
+    function clearFile() {
+      selectedFile = null;
+      fileInput.value = '';
+      fileInfoContainer.classList.add('hidden');
+      fileInfoContainer.classList.remove('flex');
+      
+      setStepState(stepDocStatus, stepDocDesc, 'pending', 'Waiting for file upload...');
+      setStepState(stepParseStatus, stepParseDesc, 'pending', 'Waiting to parse...');
+      
+      enableParseButtonIfReady();
+      resultsPanel.classList.add('hidden');
+      resultsPlaceholder.classList.remove('hidden');
+    }
+
+    // Drag and Drop Events
+    ['dragenter', 'dragover'].forEach(eventName => {
+      dropzone.addEventListener(eventName, (e) => {
+        e.preventDefault();
+        dropzone.classList.add('border-indigo-500', 'bg-indigo-950/15');
+      }, false);
+    });
+
+    ['dragleave', 'drop'].forEach(eventName => {
+      dropzone.addEventListener(eventName, (e) => {
+        e.preventDefault();
+        dropzone.classList.remove('border-indigo-500', 'bg-indigo-950/15');
+      }, false);
+    });
+
+    dropzone.addEventListener('drop', (e) => {
+      const dt = e.dataTransfer;
+      const file = dt.files[0];
+      handleFile(file);
+    });
+
+    fileInput.addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      handleFile(file);
+    });
+
+    btnClearFile.addEventListener('click', (e) => {
+      e.stopPropagation();
+      clearFile();
+    });
+
+    chkOcrEnabled.addEventListener('change', (e) => {
+      if (e.target.checked) {
+        ocrLangContainer.classList.remove('hidden');
+      } else {
+        ocrLangContainer.classList.add('hidden');
+      }
+    });
+
+    window.addEventListener('beforeunload', async () => {
+      if (tesseractWorker) {
+        await tesseractWorker.terminate();
+      }
+    });
+
+    // Helper to parse page selection ranges (e.g. "1-3, 5")
+    function parseTargetPages(pagesStr, totalPages) {
+      if (!pagesStr) {
+        return Array.from({ length: totalPages }, (_, i) => i + 1);
+      }
+      const pages = new Set();
+      const parts = pagesStr.split(',');
+      for (let part of parts) {
+        part = part.trim();
+        if (part.includes('-')) {
+          const [startStr, endStr] = part.split('-');
+          const start = parseInt(startStr.trim(), 10);
+          const end = parseInt(endStr.trim(), 10);
+          if (!isNaN(start) && !isNaN(end)) {
+            for (let i = start; i <= Math.min(end, totalPages); i++) {
+              pages.add(i);
+            }
+          }
+        } else {
+          const page = parseInt(part, 10);
+          if (!isNaN(page) && page >= 1 && page <= totalPages) {
+            pages.add(page);
+          }
+        }
+      }
+      return Array.from(pages).sort((a, b) => a - b);
+    }
+
+    // Parse logic
+    async function runParser() {
+      if (!isWasmLoaded || !selectedFile) return;
+      
+      // Update UI button and steps to processing
+      btnParseDocument.setAttribute('disabled', 'true');
+      btnParseDocument.className = 'mt-6 w-full py-2.5 px-4 bg-slate-800 text-slate-500 font-semibold rounded-xl text-xs flex items-center justify-center gap-2 cursor-wait transition-all duration-300';
+      btnParseDocument.querySelector('span').textContent = 'Parsing...';
+      
+      setStepState(stepParseStatus, stepParseDesc, 'loading', 'Extracting document pages...');
+
+      const startTime = performance.now();
+
+      try {
+        // 1. Prepare configuration
+        const targetPages = inputTargetPages.value.trim() || undefined;
+        const password = inputPdfPassword.value || undefined;
+        const dpi = parseInt(inputPdfDpi.value, 10) || 150;
+        const ocrEnabled = chkOcrEnabled.checked;
+        const ocrLanguage = inputOcrLang.value.trim() || 'eng';
+
+        // 2. Read array buffer
+        const arrayBuffer = await selectedFile.arrayBuffer();
+        const bytes = new Uint8Array(arrayBuffer);
+
+        if (ocrEnabled) {
+          console.log("Using PDF.js + Tesseract.js client-side OCR engine fallback to avoid WASM Tokio panic...");
+          setStepState(stepParseStatus, stepParseDesc, 'loading', 'Loading PDF structure via PDF.js...');
+          
+          if (window.pdfjsLib) {
+            window.pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.js';
+          } else {
+            throw new Error("PDF.js library failed to load. Please check console.");
+          }
+          
+          const loadingTask = window.pdfjsLib.getDocument({
+            data: bytes,
+            password: password
+          });
+          
+          const pdf = await loadingTask.promise;
+          const totalPages = pdf.numPages;
+          const targetPagesList = parseTargetPages(targetPages, totalPages);
+          
+          console.log(`Document has ${totalPages} pages. Target pages to OCR:`, targetPagesList);
+          
+          const pages = [];
+          
+          // Setup Tesseract worker
+          if (!tesseractWorker) {
+            setStepState(stepParseStatus, stepParseDesc, 'loading', `Initializing Tesseract.js (${ocrLanguage})...`);
+            tesseractWorker = await createWorker(ocrLanguage);
+          }
+          
+          const renderScale = dpi / 72;
+          
+          for (let i = 0; i < targetPagesList.length; i++) {
+            const pageNum = targetPagesList[i];
+            setStepState(stepParseStatus, stepParseDesc, 'loading', `OCR Page ${pageNum} of ${totalPages} (Rendering page image...)`);
+            
+            const page = await pdf.getPage(pageNum);
+            const viewport = page.getViewport({ scale: renderScale });
+            
+            const canvas = document.createElement('canvas');
+            const context = canvas.getContext('2d');
+            canvas.width = viewport.width;
+            canvas.height = viewport.height;
+            
+            await page.render({
+              canvasContext: context,
+              viewport: viewport
+            }).promise;
+            
+            setStepState(stepParseStatus, stepParseDesc, 'loading', `OCR Page ${pageNum} of ${totalPages} (Running local OCR...)`);
+            
+            const { data } = await tesseractWorker.recognize(canvas, {}, { blocks: true });
+            const canvasHeight = canvas.height;
+            
+            // Extract all words from the blocks hierarchy
+            const words = [];
+            if (data.blocks) {
+              for (const block of data.blocks) {
+                if (block.paragraphs) {
+                  for (const para of block.paragraphs) {
+                    if (para.lines) {
+                      for (const line of para.lines) {
+                        if (line.words) {
+                          words.push(...line.words);
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+
+            // Map words to LiteParse/PDF coordinates
+            const textItems = words.map(w => {
+              const x1 = w.bbox.x0 / renderScale;
+              const y1 = (canvasHeight - w.bbox.y1) / renderScale;
+              const x2 = w.bbox.x1 / renderScale;
+              const y2 = (canvasHeight - w.bbox.y0) / renderScale;
+              return {
+                text: w.text,
+                bbox: [x1, y1, x2, y2],
+                x: x1,
+                y: y1,
+                width: x2 - x1,
+                height: y2 - y1
+              };
+            });
+            
+            const pageText = data.text || '';
+            
+            pages.push({
+              pageNum: pageNum,
+              textItems: textItems,
+              text: pageText
+            });
+          }
+          
+          parsedResult = {
+            text: pages.map(p => p.text).join('\n\n'),
+            pages: pages
+          };
+          
+          parseTimeMs = performance.now() - startTime;
+          setStepState(stepParseStatus, stepParseDesc, 'success', `Successfully OCRed ${targetPagesList.length} pages in ${(parseTimeMs / 1000).toFixed(2)}s`);
+          renderResults();
+        } else {
+          // Standard LiteParse execution (with ocrEnabled forced to false to prevent Tokio panic)
+          const parser = new LiteParse({
+            ocrEnabled: false,
+            outputFormat: 'json',
+            targetPages,
+            password,
+            dpi
+          });
+          
+          const result = await parser.parse(bytes);
+          
+          parseTimeMs = performance.now() - startTime;
+          
+          if (typeof result === 'string') {
+            parsedResult = JSON.parse(result);
+          } else {
+            parsedResult = result;
+          }
+          
+          console.log('LiteParse output:', parsedResult);
+          
+          // Check if the resulting text is empty (suggesting a scanned document)
+          const extractedText = parsedResult.text || '';
+          if (extractedText.trim().length < 50) {
+            setStepState(stepParseStatus, stepParseDesc, 'success', `Parsed in ${(parseTimeMs / 1000).toFixed(2)}s (No digital text)`);
+            showToast('No digital text found. Please enable OCR settings for scanned PDFs.');
+          } else {
+            setStepState(stepParseStatus, stepParseDesc, 'success', `Successfully parsed in ${(parseTimeMs / 1000).toFixed(2)}s`);
+          }
+          
+          renderResults();
+        }
+        
+      } catch (err) {
+        console.error('Parsing failed:', err);
+        setStepState(stepParseStatus, stepParseDesc, 'error', `Parsing failed: ${err.message || err}`);
+        showToast(`Parsing failed: ${err.message || 'Check console details'}`);
+      } finally {
+        enableParseButtonIfReady();
+      }
+    }
+
+    btnParseDocument.addEventListener('click', runParser);
+
+    // Results Rendering Logic
+    function renderResults() {
+      if (!parsedResult) return;
+      
+      resultsPlaceholder.classList.add('hidden');
+      resultsPanel.classList.remove('hidden');
+      resultsPanel.classList.add('flex');
+
+      // 1. Text Tab Render
+      parsedTextOutput.textContent = parsedResult.text || 'No text extracted.';
+
+      // 2. JSON Tab Render
+      parsedJsonOutput.textContent = JSON.stringify(parsedResult, null, 2);
+
+      // 3. Populate Spatial Layout Page Selector
+      layoutPageSelector.innerHTML = '';
+      if (parsedResult.pages && parsedResult.pages.length > 0) {
+        parsedResult.pages.forEach((page) => {
+          const pageNum = page.pageNum !== undefined ? page.pageNum : (page.page_num !== undefined ? page.page_num : 'Page');
+          const option = document.createElement('option');
+          option.value = pageNum;
+          option.textContent = `Page ${pageNum}`;
+          layoutPageSelector.appendChild(option);
+        });
+        
+        // Initial render for page 1
+        renderSpatialPage(parsedResult.pages[0].pageNum || parsedResult.pages[0].page_num);
+      } else {
+        const option = document.createElement('option');
+        option.textContent = 'No pages available';
+        layoutPageSelector.appendChild(option);
+      }
+
+      // 4. Populate Analytics
+      statFileSize.textContent = formatBytes(selectedFile.size);
+      statPageCount.textContent = parsedResult.pages ? parsedResult.pages.length : 0;
+      
+      // Calculate word count
+      const text = parsedResult.text || '';
+      const words = text.trim().split(/\s+/).filter(w => w.length > 0).length;
+      statWordCount.textContent = words;
+      
+      statDuration.textContent = `${(parseTimeMs / 1000).toFixed(2)}s`;
+
+      // Fill Analytics Table
+      statTableBody.innerHTML = '';
+      if (parsedResult.pages) {
+        parsedResult.pages.forEach((page, idx) => {
+          const pageNum = page.pageNum !== undefined ? page.pageNum : (page.page_num !== undefined ? page.page_num : idx + 1);
+          const itemsCount = page.textItems ? page.textItems.length : (page.text_items ? page.text_items.length : 0);
+          
+          // Gather page text
+          const items = page.textItems || page.text_items || [];
+          const pageText = items.map(i => i.text || '').join(' ');
+          const pageWords = pageText.trim().split(/\s+/).filter(w => w.length > 0).length;
+          const pageChars = pageText.length;
+
+          const tr = document.createElement('tr');
+          tr.className = 'hover:bg-slate-900/40 transition-colors';
+          tr.innerHTML = `
+            <td class="py-2 px-3 font-semibold text-slate-350">Page ${pageNum}</td>
+            <td class="py-2 px-3 font-mono">${itemsCount} items</td>
+            <td class="py-2 px-3">${pageWords} words</td>
+            <td class="py-2 px-3">${pageChars} chars</td>
+          `;
+          statTableBody.appendChild(tr);
+        });
+      }
+
+      // 5. Populate DOCX Preview page selector
+      populateDocxPreview();
+
+      // Switch to text tab on new parse
+      switchTab('text');
+    }
+
+    // Render Spatial Layout for a page
+    function renderSpatialPage(pageNumVal) {
+      if (!parsedResult || !parsedResult.pages) return;
+      
+      const page = parsedResult.pages.find(p => {
+        const pNum = p.pageNum !== undefined ? p.pageNum : p.page_num;
+        return String(pNum) === String(pageNumVal);
+      });
+      if (!page) return;
+
+      const textItems = page.textItems || page.text_items || [];
+
+      // Clear previous layout elements
+      layoutVisualElements.innerHTML = '';
+
+      // PDF Coordinate logic:
+      // Find min/max coordinates to establish scale and viewport
+      if (textItems.length === 0) {
+        layoutVisualPageContainer.style.width = '300px';
+        layoutVisualPageContainer.style.height = '400px';
+        layoutVisualElements.innerHTML = '<div class="absolute inset-0 flex items-center justify-center text-xs text-slate-500">No layout elements on this page.</div>';
+        return;
+      }
+
+      // Calculate boundaries based on textItems bounding boxes
+      let minX = Infinity, minY = Infinity;
+      let maxX = -Infinity, maxY = -Infinity;
+
+      textItems.forEach(item => {
+        const x = item.x !== undefined ? item.x : 0;
+        const y = item.y !== undefined ? item.y : 0;
+        const w = item.width !== undefined ? item.width : 0;
+        const h = item.height !== undefined ? item.height : 0;
+
+        if (x < minX) minX = x;
+        if (y < minY) minY = y;
+        if (x + w > maxX) maxX = x + w;
+        if (y + h > maxY) maxY = y + h;
+      });
+
+      // Default values if coordinates are static/collapsed
+      const padding = 30;
+      const docWidth = (maxX - minX > 50) ? (maxX - minX) : 595.27; // default A4 width in pts
+      const docHeight = (maxY - minY > 50) ? (maxY - minY) : 841.89; // default A4 height in pts
+
+      // Fit container dynamically
+      const screenMaxWidth = Math.min(window.innerWidth - 60, 500); // responsive cap
+      const scale = screenMaxWidth / docWidth;
+      const finalContainerWidth = docWidth * scale;
+      const finalContainerHeight = docHeight * scale;
+
+      layoutVisualPageContainer.style.width = `${finalContainerWidth}px`;
+      layoutVisualPageContainer.style.height = `${finalContainerHeight}px`;
+
+      // Draw bounding boxes
+      textItems.forEach((item, index) => {
+        const x = item.x !== undefined ? item.x : 0;
+        const y = item.y !== undefined ? item.y : 0;
+        const w = item.width !== undefined ? item.width : 0;
+        const h = item.height !== undefined ? item.height : 0;
+        const textStr = item.text || '';
+
+        // PDF coordinate origin is bottom-left, translate to top-left for web CSS
+        const relativeLeft = x - minX;
+        const relativeBottom = y - minY;
+        
+        // CSS properties scaled
+        const leftPx = relativeLeft * scale;
+        const widthPx = Math.max(w * scale, 3); // minimum visible width
+        const heightPx = Math.max(h * scale, 3); // minimum visible height
+        
+        // Y translation: top-left is: containerHeight - bottom_y - height
+        const topPx = finalContainerHeight - (relativeBottom * scale) - heightPx;
+
+        // Create box element
+        const element = document.createElement('div');
+        element.className = 'absolute border border-indigo-500/20 bg-indigo-500/5 hover:border-indigo-400 hover:bg-indigo-400/20 rounded-[2px] transition-all cursor-crosshair duration-100 group';
+        element.style.left = `${leftPx}px`;
+        element.style.top = `${topPx}px`;
+        element.style.width = `${widthPx}px`;
+        element.style.height = `${heightPx}px`;
+
+        // Event listeners for spatial inspection
+        element.addEventListener('mouseenter', () => {
+          layoutHoverDetails.classList.remove('opacity-0', 'translate-y-2');
+          layoutHoverDetails.classList.add('opacity-100', 'translate-y-0');
+          hoverElementCoords.textContent = `x: ${x.toFixed(1)}, y: ${y.toFixed(1)} | w: ${w.toFixed(1)}, h: ${h.toFixed(1)}`;
+          hoverElementText.textContent = textStr || '[Empty Spatial Element]';
+          element.classList.add('border-indigo-400', 'bg-indigo-400/30', 'ring-2', 'ring-indigo-500/10', 'z-20');
+        });
+
+        element.addEventListener('mouseleave', () => {
+          layoutHoverDetails.classList.remove('opacity-100', 'translate-y-0');
+          layoutHoverDetails.classList.add('opacity-0', 'translate-y-2');
+          element.classList.remove('border-indigo-400', 'bg-indigo-400/30', 'ring-2', 'ring-indigo-500/10', 'z-20');
+        });
+
+        layoutVisualElements.appendChild(element);
+      });
+    }
+
+    // Switch between pages in layout view
+    layoutPageSelector.addEventListener('change', (e) => {
+      renderSpatialPage(e.target.value);
+    });
+
+    // Tab Navigation Logic
+    function switchTab(tabId) {
+      activeTab = tabId;
+      
+      tabButtons.forEach(btn => {
+        const isSelected = btn.id === `tab-${tabId}-btn`;
+        btn.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+        
+        if (isSelected) {
+          btn.className = 'px-4 py-2 text-xs font-semibold rounded-lg text-indigo-400 bg-indigo-500/10 border border-indigo-500/20 transition-all cursor-pointer';
+        } else {
+          btn.className = 'px-4 py-2 text-xs font-semibold rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-800/50 transition-all cursor-pointer';
+        }
+      });
+
+      tabContents.forEach(content => {
+        const isTarget = content.id === `tab-content-${tabId}`;
+        if (isTarget) {
+          content.classList.remove('hidden');
+          content.classList.add('flex');
+        } else {
+          content.classList.remove('flex');
+          content.classList.add('hidden');
+        }
+      });
+
+      // Quick actions adjustments
+      if (tabId === 'analytics' || tabId === 'docx') {
+        btnCopyTab.setAttribute('disabled', 'true');
+        btnCopyTab.className = 'flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 text-slate-500 rounded-lg text-xs font-medium cursor-not-allowed opacity-50';
+      } else {
+        btnCopyTab.removeAttribute('disabled');
+        btnCopyTab.className = 'flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-slate-100 rounded-lg text-xs font-medium transition-colors cursor-pointer';
+      }
+    }
+
+    const tabDocxBtn = document.getElementById('tab-docx-btn');
+    const docxPageSelector = document.getElementById('docx-page-selector');
+    const docxPreviewContainer = document.getElementById('docx-preview-container');
+    const docxPreviewElements = document.getElementById('docx-preview-elements');
+    const btnDocxDownloadFromPreview = document.getElementById('btn-docx-download-from-preview');
+
+    tabTextBtn.addEventListener('click', () => switchTab('text'));
+    tabLayoutBtn.addEventListener('click', () => switchTab('layout'));
+    tabJsonBtn.addEventListener('click', () => switchTab('json'));
+    tabAnalyticsBtn.addEventListener('click', () => switchTab('analytics'));
+    tabDocxBtn.addEventListener('click', () => {
+      switchTab('docx');
+      renderDocxPreviewPage(docxPageSelector.value);
+    });
+    btnDocxDownloadFromPreview.addEventListener('click', generateSpatialDocx);
+
+    // Search Filtering logic for text tab
+    searchText.addEventListener('input', (e) => {
+      const query = e.target.value.trim().toLowerCase();
+      const text = parsedResult ? parsedResult.text : '';
+      
+      if (!query || !text) {
+        parsedTextOutput.textContent = text || 'No text extracted.';
+        searchResultCount.classList.add('hidden');
+        return;
+      }
+
+      // Safe escape regex characters
+      const escapedQuery = query.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&');
+      const regex = new RegExp(`(${escapedQuery})`, 'gi');
+      
+      const parts = text.split(regex);
+      parsedTextOutput.innerHTML = '';
+      
+      let matchCount = 0;
+      parts.forEach(part => {
+        if (part.toLowerCase() === query) {
+          matchCount++;
+          const mark = document.createElement('mark');
+          mark.className = 'bg-yellow-400/35 text-yellow-100 rounded-[2px] px-[2px] font-semibold';
+          mark.textContent = part;
+          parsedTextOutput.appendChild(mark);
+        } else {
+          parsedTextOutput.appendChild(document.createTextNode(part));
+        }
+      });
+
+      searchResultCount.textContent = `${matchCount} matches found`;
+      searchResultCount.classList.remove('hidden');
+    });
+
+    // Copy Content Logic
+    btnCopyTab.addEventListener('click', () => {
+      if (!parsedResult) return;
+
+      let contentToCopy = '';
+      if (activeTab === 'text') {
+        contentToCopy = parsedResult.text || '';
+      } else if (activeTab === 'json') {
+        contentToCopy = JSON.stringify(parsedResult, null, 2);
+      } else if (activeTab === 'layout') {
+        // Copy spatial coordinate summary
+        const pageSel = layoutPageSelector.value;
+        const page = parsedResult.pages.find(p => String(p.pageNum !== undefined ? p.pageNum : p.page_num) === String(pageSel));
+        if (page) {
+          contentToCopy = JSON.stringify(page.textItems || page.text_items || [], null, 2);
+        }
+      }
+
+      if (contentToCopy) {
+        navigator.clipboard.writeText(contentToCopy)
+          .then(() => showToast('Copied content to clipboard!'))
+          .catch(() => showToast('Failed to copy.'));
+      }
+    });
+
+    // Download Content Logic
+    btnDownloadTab.addEventListener('click', () => {
+      if (!parsedResult || !selectedFile) return;
+
+      let blobData = '';
+      let filename = '';
+      let mimeType = 'text/plain';
+
+      const baseName = selectedFile.name.replace(/\.[^/.]+$/, "");
+
+      if (activeTab === 'text') {
+        blobData = parsedResult.text || '';
+        filename = `${baseName}_parsed.txt`;
+      } else if (activeTab === 'json' || activeTab === 'layout') {
+        blobData = JSON.stringify(parsedResult, null, 2);
+        filename = `${baseName}_parsed.json`;
+        mimeType = 'application/json';
+      } else if (activeTab === 'analytics') {
+        // Download simple CSV report
+        mimeType = 'text/csv';
+        filename = `${baseName}_report.csv`;
+        let csv = 'Page,Text Items,Words,Characters\n';
+        if (parsedResult.pages) {
+          parsedResult.pages.forEach((page, idx) => {
+            const pNum = page.pageNum !== undefined ? page.pageNum : page.page_num;
+            const items = page.textItems || page.text_items || [];
+            const textStr = items.map(i => i.text || '').join(' ');
+            const wordsCount = textStr.trim().split(/\s+/).filter(w => w.length > 0).length;
+            csv += `Page ${pNum},${items.length},${wordsCount},${textStr.length}\n`;
+          });
+        }
+        blobData = csv;
+      }
+
+      const blob = new Blob([blobData], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast(`Downloaded ${filename}`);
+    });
+
+    // ── Line-Grouping Utility ───────────────────────────────────────
+    // Groups word-level text items into lines by Y-coordinate proximity,
+    // sorts left-to-right, and merges into line objects.
+    function groupIntoLines(textItems, yTolerance = 4) {
+      if (!textItems || textItems.length === 0) return [];
+
+      // Filter empty items and normalize
+      const items = textItems
+        .filter(i => i.text && i.text.trim().length > 0)
+        .map(i => ({
+          text: i.text,
+          x: i.x !== undefined ? i.x : 0,
+          y: i.y !== undefined ? i.y : 0,
+          width: i.width !== undefined ? i.width : 0,
+          height: i.height !== undefined ? i.height : 10,
+        }));
+
+      if (items.length === 0) return [];
+
+      // Sort by Y (bottom-up, higher Y = higher on page) descending, then X ascending
+      items.sort((a, b) => b.y - a.y || a.x - b.x);
+
+      const lines = [];
+      let currentLine = [items[0]];
+
+      for (let i = 1; i < items.length; i++) {
+        const prev = currentLine[0];
+        const curr = items[i];
+        // Same line if Y values are close
+        if (Math.abs(curr.y - prev.y) <= yTolerance) {
+          currentLine.push(curr);
+        } else {
+          lines.push(currentLine);
+          currentLine = [curr];
+        }
+      }
+      lines.push(currentLine);
+
+      // For each line, sort words left-to-right and compute merged bbox
+      return lines.map(words => {
+        words.sort((a, b) => a.x - b.x);
+        const lineText = words.map(w => w.text).join(' ');
+        const x = words[0].x;
+        const y = words[0].y;
+        const lastWord = words[words.length - 1];
+        const lineWidth = (lastWord.x + lastWord.width) - x;
+        const lineHeight = Math.max(...words.map(w => w.height));
+        return { text: lineText, x, y, width: lineWidth, height: lineHeight };
+      });
+    }
+
+    // ── DOCX Preview Rendering ─────────────────────────────────────
+    function renderDocxPreviewPage(pageNumVal) {
+      if (!parsedResult || !parsedResult.pages) return;
+
+      const page = parsedResult.pages.find(p => {
+        const pNum = p.pageNum !== undefined ? p.pageNum : p.page_num;
+        return String(pNum) === String(pageNumVal);
+      });
+      if (!page) return;
+
+      const textItems = page.textItems || page.text_items || [];
+      const lines = groupIntoLines(textItems);
+
+      // Clear previous
+      docxPreviewElements.innerHTML = '';
+
+      if (lines.length === 0) {
+        docxPreviewElements.innerHTML = '<div class="absolute inset-0 flex items-center justify-center text-sm text-gray-400">No text content on this page.</div>';
+        return;
+      }
+
+      // PDF page dimensions
+      let maxX = 595.27, maxY = 841.89;
+      textItems.forEach(item => {
+        const ix = (item.x || 0) + (item.width || 0);
+        const iy = (item.y || 0) + (item.height || 0);
+        if (ix > maxX) maxX = ix;
+        if (iy > maxY) maxY = iy;
+      });
+
+      // Preview container is 595px wide (A4-ish), scale to fit
+      const containerWidth = 595;
+      const containerHeight = Math.round(containerWidth * (maxY / maxX));
+      docxPreviewContainer.style.width = `${containerWidth}px`;
+      docxPreviewContainer.style.minHeight = `${containerHeight}px`;
+      const scaleX = containerWidth / maxX;
+      const scaleY = containerHeight / maxY;
+
+      // Margin simulation (≈ 36pt = 0.5in)
+      const marginPx = 36 * scaleX;
+
+      lines.forEach(line => {
+        const leftPx = line.x * scaleX;
+        const topPx = (maxY - line.y - line.height) * scaleY;
+        const fontSize = Math.max(Math.min(Math.round(line.height * scaleY * 0.85), 24), 7);
+
+        const el = document.createElement('div');
+        el.style.position = 'absolute';
+        el.style.left = `${leftPx}px`;
+        el.style.top = `${topPx}px`;
+        el.style.fontSize = `${fontSize}px`;
+        el.style.lineHeight = '1.2';
+        el.style.fontFamily = 'Arial, sans-serif';
+        el.style.color = '#1a1a1a';
+        el.style.whiteSpace = 'nowrap';
+        el.style.pointerEvents = 'none';
+        el.style.userSelect = 'text';
+        el.textContent = line.text;
+
+        docxPreviewElements.appendChild(el);
+      });
+    }
+
+    // Populate DOCX preview page selector on render
+    function populateDocxPreview() {
+      if (!parsedResult || !parsedResult.pages) return;
+      docxPageSelector.innerHTML = '';
+      parsedResult.pages.forEach(page => {
+        const pageNum = page.pageNum !== undefined ? page.pageNum : page.page_num;
+        const option = document.createElement('option');
+        option.value = pageNum;
+        option.textContent = `Page ${pageNum}`;
+        docxPageSelector.appendChild(option);
+      });
+    }
+
+    docxPageSelector.addEventListener('change', (e) => {
+      renderDocxPreviewPage(e.target.value);
+    });
+
+    // ── DOCX Spatial Export (Line-Grouped) ─────────────────────────
+    async function generateSpatialDocx() {
+      if (!parsedResult || !selectedFile) return;
+
+      showToast('Generating DOCX with spatial layout...');
+
+      try {
+        const baseName = selectedFile.name.replace(/\.[^/.]+$/, '');
+        const pages = parsedResult.pages || [];
+
+        // A4 in twips
+        const PAGE_W = 11906;
+        const PAGE_H = 16838;
+        const MARGIN = 720; // 0.5in
+
+        const sections = pages.map((page, pageIdx) => {
+          const textItems = page.textItems || page.text_items || [];
+          const lines = groupIntoLines(textItems);
+
+          // PDF page bounds
+          let maxX = 595.27, maxY = 841.89;
+          textItems.forEach(item => {
+            const ix = (item.x || 0) + (item.width || 0);
+            const iy = (item.y || 0) + (item.height || 0);
+            if (ix > maxX) maxX = ix;
+            if (iy > maxY) maxY = iy;
+          });
+
+          // Scale: pts → twips within printable area
+          const availW = PAGE_W - 2 * MARGIN;
+          const availH = PAGE_H - 2 * MARGIN;
+          const scale = Math.min(availW / maxX, availH / maxY);
+
+          const frameParagraphs = lines.map(line => {
+            // Flip Y: top-down for DOCX
+            const topY = maxY - line.y - line.height;
+            const xTw = Math.round(line.x * scale);
+            const yTw = Math.round(topY * scale);
+            const wTw = Math.max(Math.round(line.width * scale) + 200, 400);
+            const hTw = Math.max(Math.round(line.height * scale) + 60, 280);
+            const fontSize = Math.max(Math.min(Math.round(line.height * 0.85), 28), 7);
+
+            return new Paragraph({
+              frame: {
+                type: 'absolute',
+                position: { x: xTw, y: yTw },
+                width: wTw,
+                height: hTw,
+                anchor: {
+                  horizontal: FrameAnchorType.MARGIN,
+                  vertical: FrameAnchorType.MARGIN,
+                },
+              },
+              children: [
+                new TextRun({
+                  text: line.text,
+                  size: fontSize * 2,
+                  font: 'Arial',
+                }),
+              ],
+            });
+          });
+
+          return {
+            properties: {
+              page: {
+                size: { width: PAGE_W, height: PAGE_H, orientation: PageOrientation.PORTRAIT },
+                margin: { top: MARGIN, right: MARGIN, bottom: MARGIN, left: MARGIN },
+              },
+            },
+            children: frameParagraphs.length > 0 ? frameParagraphs : [
+              new Paragraph({ children: [new TextRun({ text: '(empty page)', font: 'Arial', size: 20, color: '999999' })] }),
+            ],
+          };
+        });
+
+        // Fallback: plain text
+        if (sections.length === 0) {
+          const textLines = (parsedResult.text || '').split('\n');
+          sections.push({
+            properties: {
+              page: {
+                size: { width: PAGE_W, height: PAGE_H },
+                margin: { top: MARGIN, right: MARGIN, bottom: MARGIN, left: MARGIN },
+              },
+            },
+            children: textLines.map(l => new Paragraph({ children: [new TextRun({ text: l, font: 'Arial', size: 22 })] })),
+          });
+        }
+
+        const doc = new Document({
+          creator: 'LiteParse Web',
+          title: `${baseName} - Spatial Layout`,
+          description: 'Generated by LiteParse Web — text positioned by spatial layout',
+          sections,
+        });
+
+        const blob = await Packer.toBlob(doc);
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${baseName}_spatial.docx`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+
+        showToast(`Downloaded ${baseName}_spatial.docx`);
+      } catch (err) {
+        console.error('DOCX generation failed:', err);
+        showToast(`DOCX export failed: ${err.message || err}`);
+      }
+    }
+
+    btnDownloadDocx.addEventListener('click', generateSpatialDocx);
+
+    // Initial runs
+    loadParserWasm();
+  </script>
+</body>
+</html>
